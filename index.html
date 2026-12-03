@@ -37,6 +37,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 @media(prefers-reduced-motion:reduce){.login-hero{animation:none}}
 @media(max-width:900px){.login-screen{justify-content:center;padding:20px}.login-screen::after{background:rgba(11,35,65,.55)}.login-hero{display:none}}
 .login-box{position:relative;z-index:1;background:#fff;border-radius:16px;padding:36px 32px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.login-fx{position:absolute;inset:0;z-index:1;pointer-events:none}
 .login-logo{text-align:center;margin-bottom:8px}
 .login-logo-text{font-size:28px;font-weight:700;color:var(--navy);letter-spacing:.5px}
 .login-sub{text-align:center;color:var(--text2);font-size:13px;margin-bottom:28px}
@@ -344,6 +345,7 @@ body.api-loading, body.api-loading * { cursor: wait !important; }
 
 <!-- ── LOGIN ── -->
 <div class="login-screen" id="loginScreen">
+  <canvas class="login-fx" id="loginFx"></canvas>
   <div class="login-hero">
     <div class="lh-kicker">Logistics Portal 2026</div>
     <div class="lh-name">VIVA GARMENT PRODUCTS LTD.</div>
@@ -7303,37 +7305,44 @@ function renderScrap() {
     };
     buildLights(); window.addEventListener('resize',buildLights);
   }
-  // hiệu ứng rơi/bay
+  // hiệu ứng rơi/bay — dùng chung cho banner Dashboard lẫn banner đăng nhập
   if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-  var cv=document.getElementById('heroFx'), cx=cv.getContext('2d'), P=[], W=0,H=0, kind=th.kind, cols=th.cols||SNOWC;
+  var kind=th.kind, cols=th.cols||SNOWC;
   var N={snow:70,confetti:55,petals:40,hearts:28,glow:24}[kind]||40;
-  function size(){W=cv.width=banner.clientWidth;H=cv.height=banner.clientHeight;}
-  window.__heroResize=size;
-  function mk(init){
+  function mk(W,H,init){
     var up=(kind==='glow');
     return{x:Math.random()*W,y:init?Math.random()*H:(up?H+12:-12),
       r:kind==='snow'?1+Math.random()*2.6:(kind==='glow'?4+Math.random()*6:(kind==='hearts'?5+Math.random()*5:3+Math.random()*3)),
       vy:up?-(.25+Math.random()*.5):(kind==='snow'?.35+Math.random()*.9:(kind==='petals'||kind==='hearts'?.5+Math.random()*.8:.8+Math.random()*1.3)),
       ph:Math.random()*6.28,sw:.4+Math.random()*.8,rot:Math.random()*6.28,vr:(Math.random()-.5)*.12,c:cols[(Math.random()*cols.length)|0]};
   }
-  function heart(x,y,r){cx.beginPath();cx.moveTo(x,y+r*.35);cx.bezierCurveTo(x-r*1.3,y-r*.6,x-r*.5,y-r*1.3,x,y-r*.45);cx.bezierCurveTo(x+r*.5,y-r*1.3,x+r*1.3,y-r*.6,x,y+r*.35);cx.fill();}
-  size(); for(var i=0;i<N;i++) P.push(mk(true));
-  window.addEventListener('resize',size);
-  function tick(){
-    requestAnimationFrame(tick);
-    if(document.hidden||!banner.offsetParent) return;   // chỉ vẽ khi Dashboard đang hiện
-    cx.clearRect(0,0,W,H);
-    for(var i=0;i<P.length;i++){var p=P[i];
-      p.y+=p.vy; p.ph+=.02; p.x+=Math.sin(p.ph)*p.sw; p.rot+=p.vr;
-      if(p.y>H+14||p.y<-16){P[i]=mk(false);continue;}
-      if(kind==='snow'){cx.beginPath();cx.fillStyle='rgba(255,255,255,.85)';cx.arc(p.x,p.y,p.r,0,6.283);cx.fill();}
-      else if(kind==='glow'){var g=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*2.6);g.addColorStop(0,p.c);g.addColorStop(.35,p.c);g.addColorStop(1,'rgba(251,191,36,0)');cx.globalAlpha=.7;cx.fillStyle=g;cx.beginPath();cx.arc(p.x,p.y,p.r*2.6,0,6.283);cx.fill();cx.globalAlpha=1;}
-      else if(kind==='hearts'){cx.fillStyle=p.c;cx.globalAlpha=.85;heart(p.x,p.y,p.r);cx.globalAlpha=1;}
-      else if(kind==='petals'){cx.save();cx.translate(p.x,p.y);cx.rotate(p.rot);cx.fillStyle=p.c;cx.globalAlpha=.9;cx.beginPath();cx.ellipse(0,0,p.r*1.5,p.r*.8,0,0,6.283);cx.fill();cx.restore();}
-      else{cx.save();cx.translate(p.x,p.y);cx.rotate(p.rot);cx.fillStyle=p.c;cx.fillRect(-p.r,-p.r/2,p.r*2,p.r);cx.restore();}
+  function heart(cx,x,y,r){cx.beginPath();cx.moveTo(x,y+r*.35);cx.bezierCurveTo(x-r*1.3,y-r*.6,x-r*.5,y-r*1.3,x,y-r*.45);cx.bezierCurveTo(x+r*.5,y-r*1.3,x+r*1.3,y-r*.6,x,y+r*.35);cx.fill();}
+  // Khởi tạo hiệu ứng rơi cho 1 canvas: root = phần tử cha quyết định kích thước/hiện-ẩn
+  function startFx(cv,root){
+    if(!cv||!root) return null;
+    var cx=cv.getContext('2d'), P=[], W=0,H=0;
+    function size(){W=cv.width=root.clientWidth;H=cv.height=root.clientHeight;}
+    size(); for(var i=0;i<N;i++) P.push(mk(W,H,true));
+    window.addEventListener('resize',size);
+    function tick(){
+      requestAnimationFrame(tick);
+      if(document.hidden||!root.offsetParent||!W||!H) return;   // chỉ vẽ khi banner đang thực sự hiện
+      cx.clearRect(0,0,W,H);
+      for(var i=0;i<P.length;i++){var p=P[i];
+        p.y+=p.vy; p.ph+=.02; p.x+=Math.sin(p.ph)*p.sw; p.rot+=p.vr;
+        if(p.y>H+14||p.y<-16){P[i]=mk(W,H,false);continue;}
+        if(kind==='snow'){cx.beginPath();cx.fillStyle='rgba(255,255,255,.85)';cx.arc(p.x,p.y,p.r,0,6.283);cx.fill();}
+        else if(kind==='glow'){var g=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*2.6);g.addColorStop(0,p.c);g.addColorStop(.35,p.c);g.addColorStop(1,'rgba(251,191,36,0)');cx.globalAlpha=.7;cx.fillStyle=g;cx.beginPath();cx.arc(p.x,p.y,p.r*2.6,0,6.283);cx.fill();cx.globalAlpha=1;}
+        else if(kind==='hearts'){cx.fillStyle=p.c;cx.globalAlpha=.85;heart(cx,p.x,p.y,p.r);cx.globalAlpha=1;}
+        else if(kind==='petals'){cx.save();cx.translate(p.x,p.y);cx.rotate(p.rot);cx.fillStyle=p.c;cx.globalAlpha=.9;cx.beginPath();cx.ellipse(0,0,p.r*1.5,p.r*.8,0,0,6.283);cx.fill();cx.restore();}
+        else{cx.save();cx.translate(p.x,p.y);cx.rotate(p.rot);cx.fillStyle=p.c;cx.fillRect(-p.r,-p.r/2,p.r*2,p.r);cx.restore();}
+      }
     }
+    tick();
+    return size;
   }
-  tick();
+  window.__heroResize=startFx(document.getElementById('heroFx'),banner);
+  startFx(document.getElementById('loginFx'),document.getElementById('loginScreen'));
 })();
 </script>
 </body>
